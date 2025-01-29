@@ -51,11 +51,17 @@ export async function enterPassiveModeIPv4(ftp: FTPContext): Promise<FTPResponse
     if (!target) {
         throw new Error("Can't parse PASV response: " + res.message)
     }
+    const controlHost = ftp.socket.remoteAddress
+    // PASV over NAT'd connections results in invalid detected target host
+    // Borrowing solution from lftp which simply falls back to the provided host
+    if (target.host === '0.0.0.0' && controlHost) {
+        ftp.log(`Invalid PASV host detected ${target.host}. Falling back to control host.`)
+        target.host = controlHost
+    }
     // If the host in the PASV response has a local address while the control connection hasn't,
     // we assume a NAT issue and use the IP of the control connection as the target for the data connection.
     // We can't always perform this replacement because it's possible (although unlikely) that the FTP server
     // indeed uses a different host for data connections.
-    const controlHost = ftp.socket.remoteAddress
     if (ipIsPrivateV4Address(target.host) && controlHost && !ipIsPrivateV4Address(controlHost)) {
         target.host = controlHost
     }
